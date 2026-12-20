@@ -14,11 +14,21 @@ async function connect() {
   console.log('MongoDB connected');
 }
 
-async function createAdmin() {
-  const adminEmail = 'admin@supportdesk.test';
-  const adminPassword = 'AdminPassword123!';
-  const adminRole = 'admin';
+async function seedUser({ email, password, role, name }) {
+  const existing = await User.findOne({ email });
+  if (existing) {
+    console.log(`${role} user already exists: ${email}`);
+    return existing;
+  }
 
+  const passwordHash = bcrypt.hashSync(password, 12);
+  const user = new User({ email, passwordHash, role, name });
+  await user.save();
+  console.log(`${role} user created: ${user.email}`);
+  return user;
+}
+
+async function seedDefaults() {
   // Ensure ticket counter exists idempotently
   await Counter.findByIdAndUpdate(
     'ticketId',
@@ -26,30 +36,31 @@ async function createAdmin() {
     { upsert: true, returnDocument: 'after' }
   );
 
-  // Check if admin already exists
-  const existingAdmin = await User.findOne({ email: adminEmail });
-  if (existingAdmin) {
-    console.log('Admin user already exists');
-    return;
-  }
-
-  // Hash password with cost factor 12
-  const passwordHash = bcrypt.hashSync(adminPassword, 12);
-
-  const adminUser = new User({
-    email: adminEmail,
-    passwordHash,
-    role: adminRole,
+  await seedUser({
+    email: process.env.SEED_ADMIN_EMAIL || 'admin@supportdesk.test',
+    password: process.env.SEED_ADMIN_PASSWORD || 'AdminPassword123!',
+    role: 'admin',
     name: 'Admin User',
   });
 
-  await adminUser.save();
-  console.log('Admin user created:', adminUser.email);
+  await seedUser({
+    email: process.env.SEED_SUPPORT_EMAIL || 'support@supportdesk.test',
+    password: process.env.SEED_SUPPORT_PASSWORD || 'SupportPassword123!',
+    role: 'support',
+    name: 'Support Agent',
+  });
+
+  await seedUser({
+    email: process.env.SEED_EMPLOYEE_EMAIL || 'employee@supportdesk.test',
+    password: process.env.SEED_EMPLOYEE_PASSWORD || 'EmployeePassword123!',
+    role: 'employee',
+    name: 'Sample Employee',
+  });
 }
 
 async function main() {
   await connect();
-  await createAdmin();
+  await seedDefaults();
   await mongoose.disconnect();
 }
 

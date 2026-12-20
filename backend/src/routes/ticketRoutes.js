@@ -10,10 +10,26 @@ const requireRole = require('../middleware/roleMiddleware');
 router.use(authVerify);
 
 /**
+ * Aggregation stats – scoped by role (admin: all, support: assigned, employee: own).
+ * Must be registered before /:id.
+ */
+router.get('/stats', ticketController.getStats);
+
+/**
  * Employee-only routes.
  */
 router.post('/', requireRole('employee'), ticketController.createTicket);
 router.get('/mine', requireRole('employee'), ticketController.getMyTickets);
+
+/**
+ * Support-only assigned tickets list.
+ */
+router.get('/support', requireRole('support'), ticketController.getSupportTickets);
+
+/**
+ * Admin / support paginated & filtered ticket list.
+ */
+router.get('/', requireRole('admin', 'support'), ticketController.getAllTickets);
 
 /**
  * Ticket owner, assigned/creator support, or admin.

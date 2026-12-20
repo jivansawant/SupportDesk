@@ -4,10 +4,97 @@ const User = require('../models/User');
 const {
   VALID_CATEGORIES,
   VALID_PRIORITIES,
-  VALID_STATUSES,
+  TICKET_LIST_PROJECTION,
   generateTicketId,
-  canTransitionStatus,
+  applyStatusTransition,
+  parsePagination,
+  buildTicketFilter,
+  getTicketStats,
 } = require('../services/ticketService');
+
+/**
+ * Helper to fetch paginated & filtered tickets with standard projection and population.
+ */
+async function queryTickets(filter, pagination, { populateUsers = false } = {}) {
+  const { limit, skip, page } = pagination;
+  let query = Ticket.find(filter)
+    .select(TICKET_LIST_PROJECTION)
+    .sort({ createdAt: -1 })
+    .skip(skip)
+    .limit(limit);
+
+  if (populateUsers) {
+    query = query
+      .populate('createdBy', 'email name role')
+      .populate('assignedTo', 'email name role');
+  }
+
+  const [tickets, total] = await Promise.all([
+    query,
+    Ticket.countDocuments(filter),
+  ]);
+
+  return {
+    tickets,
+    total,
+    limit,
+    skip,
+    page,
+    pages: Math.ceil(total / limit) || 1,
+  };
+}
+
+/**
+ * GET /api/tickets/stats – aggregated ticket metrics scoped by role.
+ * - admin: all tickets (optional ?assignedTo= support user filter)
+ * - support: tickets assigned to the authenticated support user
+ * - employee: tickets created by the authenticated employee
+ */
+async function getStats(req, res) {
+  const match = {};
+
+  if (req.user.role === 'employee') {
+    match.createdBy = new mongoose.Types.ObjectId(req.user.id);
+  } else if (req.user.role === 'support') {
+    match.assignedTo = new mongoose.Types.ObjectId(req.user.id);
+  } else if (req.user.role === 'admin' && req.query.assignedTo) {
+    if (req.query.assignedTo === 'unassigned') {
+      match.assignedTo = null;
+    } else if (mongoose.isValidObjectId(req.query.assignedTo)) {
+      match.assignedTo = new mongoose.Types.ObjectId(req.query.assignedTo);
+    }
+  }
+
+  const stats = await getTicketStats(match);
+  return res.status(200).json(stats);
+}
+
+/**
+ * GET /api/tickets – paginated, filtered list of tickets.
+ * - admin: all tickets
+ * - support: tickets assigned to them
+ */
+async function getAllTickets(req, res) {
+  const baseFilter =
+    req.user.role === 'support'
+      ? { assignedTo: new mongoose.Types.ObjectId(req.user.id) }
+      : {};
+  const filter = buildTicketFilter(req.query, baseFilter);
+  const pagination = parsePagination(req.query);
+  const result = await queryTickets(filter, pagination, { populateUsers: true });
+  return res.status(200).json(result);
+}
+
+/**
+ * GET /api/tickets/support – support-only list of tickets assigned to the logged-in support user.
+ */
+async function getSupportTickets(req, res) {
+  const baseFilter = { assignedTo: new mongoose.Types.ObjectId(req.user.id) };
+  const filter = buildTicketFilter(req.query, baseFilter);
+  const pagination = parsePagination(req.query);
+  const result = await queryTickets(filter, pagination, { populateUsers: true });
+  return res.status(200).json(result);
+}
 
 /**
  * POST /api/tickets – create a ticket (employees only)
@@ -65,39 +152,14 @@ async function createTicket(req, res) {
 
 /**
  * GET /api/tickets/mine – employee sees only their own tickets.
- * Supports pagination via limit/skip (or page/limit).
+ * Supports pagination & filtering via ?limit=N&skip=S&q=...&category=...&priority=...&status=...
  */
 async function getMyTickets(req, res) {
-  const rawLimit = parseInt(req.query.limit, 10);
-  const limit = Number.isNaN(rawLimit) || rawLimit <= 0 ? 20 : Math.min(rawLimit, 100);
-
-  let skip;
-  let page;
-  if (req.query.skip !== undefined) {
-    const rawSkip = parseInt(req.query.skip, 10);
-    skip = Number.isNaN(rawSkip) || rawSkip < 0 ? 0 : rawSkip;
-    page = Math.floor(skip / limit) + 1;
-  } else {
-    const rawPage = parseInt(req.query.page, 10);
-    page = Number.isNaN(rawPage) || rawPage <= 0 ? 1 : rawPage;
-    skip = (page - 1) * limit;
-  }
-
-  const filter = { createdBy: req.user.id };
-
-  const [tickets, total] = await Promise.all([
-    Ticket.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
-    Ticket.countDocuments(filter),
-  ]);
-
-  return res.status(200).json({
-    tickets,
-    total,
-    limit,
-    skip,
-    page,
-    pages: Math.ceil(total / limit) || 1,
-  });
+  const baseFilter = { createdBy: req.user.id };
+  const filter = buildTicketFilter(req.query, baseFilter);
+  const pagination = parsePagination(req.query);
+  const result = await queryTickets(filter, pagination);
+  return res.status(200).json(result);
 }
 
 /**
@@ -111,13 +173,27 @@ async function getTicketById(req, res) {
     return res.status(400).json({ code: 400, message: 'Invalid ticket ID' });
   }
 
-  const ticket = await Ticket.findById(req.params.id);
+  const ticket = await Ticket.findById(req.params.id)
+    .populate('createdBy', 'email name role')
+    .populate('assignedTo', 'email name role')
+    .populate('notes.author', 'email name role')
+    .populate('history.actor', 'email name role');
+
   if (!ticket) {
     return res.status(404).json({ code: 404, message: 'Ticket not found' });
   }
 
-  const isCreator = ticket.createdBy.toString() === req.user.id;
-  const isAssignee = Boolean(ticket.assignedTo && ticket.assignedTo.toString() === req.user.id);
+  const creatorId = ticket.createdBy?._id
+    ? ticket.createdBy._id.toString()
+    : ticket.createdBy.toString();
+  const assigneeId = ticket.assignedTo?._id
+    ? ticket.assignedTo._id.toString()
+    : ticket.assignedTo
+      ? ticket.assignedTo.toString()
+      : null;
+
+  const isCreator = creatorId === req.user.id;
+  const isAssignee = Boolean(assigneeId && assigneeId === req.user.id);
 
   if (req.user.role === 'employee' && !isCreator) {
     return res.status(403).json({ code: 403, message: 'Not authorized to view this ticket' });
@@ -133,7 +209,7 @@ async function getTicketById(req, res) {
 /**
  * PATCH /api/tickets/:id/status – change ticket status (admin or assigned support).
  * Body: { status }
- * Enforces state machine: Open → In Progress → Resolved → Closed.
+ * Enforces state machine in service layer and records both allowed and rejected transitions.
  */
 async function updateStatus(req, res) {
   if (!mongoose.isValidObjectId(req.params.id)) {
@@ -161,23 +237,16 @@ async function updateStatus(req, res) {
     return res.status(403).json({ code: 403, message: 'Support can only modify their own assigned tickets' });
   }
 
-  if (!VALID_STATUSES.includes(status) || !canTransitionStatus(ticket.status, status)) {
+  const result = await applyStatusTransition(ticket, status, req.user.id);
+  if (!result.ok) {
     return res.status(409).json({
       code: 409,
-      message: `Cannot transition from ${ticket.status} to ${status}`,
+      message: result.message,
+      currentStatus: result.previousStatus,
+      attemptedStatus: result.attemptedStatus,
+      allowedTransitions: result.allowedTransitions,
     });
   }
-
-  const previousStatus = ticket.status;
-  ticket.status = status;
-  ticket.history.push({
-    actor: req.user.id,
-    action: 'status_change',
-    detail: `Status changed from ${previousStatus} to ${status}`,
-    timestamp: new Date(),
-  });
-
-  await ticket.save();
 
   return res.status(200).json({
     ticketId: ticket.ticketId,
@@ -284,6 +353,9 @@ async function addNote(req, res) {
 }
 
 module.exports = {
+  getStats,
+  getAllTickets,
+  getSupportTickets,
   createTicket,
   getMyTickets,
   getTicketById,

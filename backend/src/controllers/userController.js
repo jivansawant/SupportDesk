@@ -19,4 +19,28 @@ async function getMe(req, res) {
   });
 }
 
-module.exports = { getMe };
+/**
+ * GET /api/users – admin only. Optional ?role=support|employee|admin filter.
+ */
+async function listUsers(req, res) {
+  const filter = {};
+  if (req.query.role && ['employee', 'support', 'admin'].includes(req.query.role)) {
+    filter.role = req.query.role;
+  }
+
+  const users = await User.find(filter)
+    .select('email name role createdAt')
+    .sort({ createdAt: -1 });
+
+  return res.status(200).json({
+    users: users.map((u) => ({
+      id: u._id.toString(),
+      email: u.email,
+      name: u.name,
+      role: u.role,
+      createdAt: u.createdAt,
+    })),
+  });
+}
+
+module.exports = { getMe, listUsers };
