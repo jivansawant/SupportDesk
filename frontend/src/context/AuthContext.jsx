@@ -20,6 +20,13 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     loadSession();
+
+    // Keep open tabs synced when the shared auth cookie changes in another tab
+    const handleFocus = () => {
+      loadSession();
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
   }, [loadSession]);
 
   const login = async (credentials) => {

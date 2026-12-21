@@ -93,11 +93,32 @@ export default function LoginPage() {
           </Link>
         </p>
 
-        <div className="mt-6 rounded-lg bg-slate-50 border border-slate-200/80 p-3 text-xs text-slate-500 space-y-1">
-          <p className="font-semibold text-slate-700">Seeded local accounts (npm run seed):</p>
-          <p>Admin: <span className="font-mono">admin@supportdesk.test</span> / <span className="font-mono">AdminPassword123!</span></p>
-          <p>Support: <span className="font-mono">support@supportdesk.test</span> / <span className="font-mono">SupportPassword123!</span></p>
-          <p>Employee: <span className="font-mono">employee@supportdesk.test</span> / <span className="font-mono">EmployeePassword123!</span></p>
+        <div className="mt-6 rounded-lg bg-slate-50 border border-slate-200/80 p-3 text-xs text-slate-600 space-y-2">
+          <p className="font-semibold text-slate-700">
+            Seeded local accounts <span className="font-normal text-slate-400">(click to fill)</span>
+          </p>
+          <div className="space-y-1.5">
+            {[
+              { role: 'Admin', email: 'admin@supportdesk.test', password: 'AdminPassword123!' },
+              { role: 'Support', email: 'support@supportdesk.test', password: 'SupportPassword123!' },
+              { role: 'Employee', email: 'employee@supportdesk.test', password: 'EmployeePassword123!' },
+            ].map((acct) => (
+              <button
+                key={acct.email}
+                type="button"
+                onClick={() => {
+                  setForm({ email: acct.email, password: acct.password });
+                  setError('');
+                }}
+                className="w-full text-left rounded-md px-2 py-1.5 hover:bg-white hover:shadow-xs border border-transparent hover:border-slate-200 transition-colors cursor-pointer"
+              >
+                <span className="font-semibold text-slate-800">{acct.role}:</span>{' '}
+                <span className="font-mono text-slate-600">{acct.email}</span>
+                <span className="text-slate-400"> / </span>
+                <span className="font-mono text-slate-600">{acct.password}</span>
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     </div>
