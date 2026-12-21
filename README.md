@@ -419,6 +419,33 @@ Runs **4 Jest + Supertest suites (40 tests)**:
 - **No admin UI for creating users or editing profiles:** Additional `support` or `admin` accounts are created via `npm run seed` or directly in MongoDB (public `/register` creates `employee` accounts only).
 - **Jest experimental flag required with Mongoose 9:** `npm test` passes `--experimental-vm-modules` to support the MongoDB driver's dynamic `import('os')` handshake.
 
+
+---
+
+## AI Development Experience – Code0
+
+Code0 was used as an AI-assisted development tool during the planning and technical review stages of SupportDesk. It helped analyze the project requirements, explore a suitable MERN application structure, and identify important design considerations before implementation.
+
+Code0 suggestions were treated as recommendations, not automatically accepted changes. The proposed architecture, access rules, ticket workflows, and testing considerations were reviewed against the project requirements before being used as development guidance.
+
+AI assistance supported the development process; it did not replace understanding, code review, or testing. Implementation decisions and final verification remain the developer's responsibility. Other development tools may also have been used during implementation, so the activities below describe the specific planning and review work attributed to Code0.
+
+## Specific Tasks Performed Using Code0
+
+The following are the specific Code0-assisted activities carried out during project planning and technical review:
+
+| No. | Task | How Code0 Was Used | Developer Review |
+|---|---|---|---|
+| 1 | Repository and Requirement Analysis | Asked Code0 to inspect the initial repository and analyze the SupportDesk requirements before making file changes. | Reviewed the analysis and confirmed the project scope and initial repository state. |
+| 2 | MERN Architecture and Folder Structure | Used Code0 to propose a modular frontend/backend structure and identify the main application layers. | Reviewed the proposed structure against the intended React, Express, and MongoDB stack. |
+| 3 | Role-Based Access Planning | Used Code0 to review the Employee, Support Agent, and Admin roles, including registration and account-provisioning rules. | Refined the access requirements: public registration is for employees, while privileged accounts must be provisioned securely. |
+| 4 | Ticket Workflow and Data Design | Used Code0 to examine ticket identifiers, ownership and assignment checks, status transitions, and ticket activity history. | Reviewed the recommendations to ensure ticket access and status changes follow the intended workflow. |
+| 5 | Testing and Delivery Planning | Used Code0 to identify testing considerations and organize the work into a practical MVP plan for the assessment timeline. | Used the suggestions as a planning checklist and evaluated the application during development and testing. |
+
+**How the AI suggestions were evaluated:** Suggestions were reviewed for relevance to the project requirements and security expectations. They were not treated as proof that a feature worked. Actual behavior was checked through source-code review and application testing.
+
+**Note:** This section records Code0's role in planning and technical review. It does not claim that Code0 independently implemented every listed feature or that every suggestion was accepted unchanged.
+
 ---
 
 ## Release Tags
