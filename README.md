@@ -32,6 +32,7 @@
 - [Testing](#testing)
 - [Troubleshooting](#troubleshooting)
 - [Deployment Notes](#deployment-notes)
+- [Known Limitations](#known-limitations)
 
 ---
 
@@ -406,6 +407,17 @@ Runs **4 Jest + Supertest suites (40 tests)**:
   npm run build
   ```
 - Deploy `frontend/dist` to Vercel, Netlify, Cloudflare Pages, or Nginx with SPA fallback rewriting unknown paths to `index.html`.
+
+---
+
+## Known Limitations
+
+- **Single shared cookie session per browser:** Because auth tokens are stored in `httpOnly` cookies, logging into multiple roles in different tabs of the same browser overwrites the active session. Use an Incognito/Private window or separate browser profile to test multiple roles simultaneously.
+- **No automatic token-refresh endpoint yet:** A `refreshToken` cookie (`7d`) is issued on login/registration, but silent access-token renewal (`POST /api/auth/refresh`) is not wired yet; users sign in again after the `15m` access token expires.
+- **Support agents cannot add notes:** By design, `POST /api/tickets/:id/notes` is restricted to the ticket owner (`employee`) and `admin`.
+- **No file attachments, email notifications, or real-time push:** Tickets are text-only and dashboards refresh on load/action/focus rather than via WebSockets.
+- **No admin UI for creating users or editing profiles:** Additional `support` or `admin` accounts are created via `npm run seed` or directly in MongoDB (public `/register` creates `employee` accounts only).
+- **Jest experimental flag required with Mongoose 9:** `npm test` passes `--experimental-vm-modules` to support the MongoDB driver's dynamic `import('os')` handshake.
 
 ---
 
